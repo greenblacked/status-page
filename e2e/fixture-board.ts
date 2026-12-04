@@ -372,19 +372,19 @@ function releaseFeeds(now: number): Partial<Record<ServiceId, ReleaseFeed>> {
     },
     github: {
       sourceName: "GitHub Changelog",
-      sourceUrl: "https://github.blog/changelog/",
+      sourceUrl: "https://blog.github.com/changelog/",
       entries: [
         entry(
           "Copilot code review is now generally available for all plans",
           1,
-          "https://github.blog/changelog/2026-10-01-copilot-code-review-is-now-generally-available-for-all-plans/",
+          "https://blog.github.com/changelog/2026-10-01-copilot-code-review-is-now-generally-available-for-all-plans/",
           "Changelog post",
           ["Copilot code review is now generally available for every GitHub plan."],
         ),
         entry(
           "Actions: larger runners get Windows Server 2025 images",
           2,
-          "https://github.blog/changelog/2026-09-30-actions-larger-runners-get-windows-server-2025-images/",
+          "https://blog.github.com/changelog/2026-09-30-actions-larger-runners-get-windows-server-2025-images/",
           "Changelog post",
           ["Larger runners now offer Windows Server 2025 images."],
         ),

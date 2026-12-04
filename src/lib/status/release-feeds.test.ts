@@ -78,7 +78,7 @@ describe("the release sources", () => {
       aws: "https://aws.amazon.com/about-aws/whats-new/recent/feed/",
       gcp: "https://cloud.google.com/feeds/gcp-release-notes.xml",
       azure: "https://www.microsoft.com/releasecommunications/api/v2/azure/rss",
-      github: "https://github.blog/changelog/feed/",
+      github: "https://blog.github.com/changelog/feed/",
       gitlab: "https://docs.gitlab.com/releases/all-releases.xml",
       "cs2-europe":
         "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=730&count=10&maxlength=300&feeds=steam_community_announcements",
@@ -186,7 +186,7 @@ describe("each feed's fixture", () => {
     expect(entries[0]).toMatchObject({
       title: "Copilot code review is now generally available for all plans",
       release: {
-        url: "https://github.blog/changelog/2026-10-01-copilot-code-review-is-now-generally-available-for-all-plans/",
+        url: "https://blog.github.com/changelog/2026-10-01-copilot-code-review-is-now-generally-available-for-all-plans/",
         notes: ["Copilot code review is now generally available for every GitHub plan."],
       },
     });
@@ -364,7 +364,7 @@ describe("text from a vendor feed", () => {
   it("reads a reference once: a name behind an escaped ampersand stays as typed, in notes and in titles", () => {
     const feedWith = (title: string, description: string) =>
       `<?xml version="1.0"?><rss version="2.0"><channel><title>t</title><item><title>${title}</title>` +
-      `<link>https://github.blog/changelog/x/</link><description>${description}</description>` +
+      `<link>https://blog.github.com/changelog/x/</link><description>${description}</description>` +
       "<pubDate>Thu, 01 Oct 2026 16:00:00 +0000</pubDate></item></channel></rss>";
     // HTML text "&hellip; and &copy; as typed" in a paragraph, escaped once for HTML and once for XML.
     const [entry] = entriesOf(
@@ -659,6 +659,37 @@ describe("reading one feed", () => {
       "https://docs.cloud.google.com/feeds/gcp-release-notes.xml",
     ]);
     expect(seen[0]?.range).toBe("bytes=0-524287");
+  });
+
+  it("reads GitHub's canonical feed directly", async () => {
+    const asked: Array<{ url: string; redirect: RequestRedirect | undefined }> = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      asked.push({ url: String(input), redirect: init?.redirect });
+      return String(input) === "https://blog.github.com/changelog/feed/"
+        ? new Response(fixture("github/changelog.xml"))
+        : new Response(null, {
+            status: 301,
+            headers: { location: "https://blog.github.com/changelog/feed/" },
+          });
+    });
+    const result = await readReleaseFeed(source("github"));
+    expect(result.ok).toBe(true);
+    expect(result.feed?.sourceUrl).toBe("https://blog.github.com/changelog/");
+    expect(asked).toEqual([{ url: "https://blog.github.com/changelog/feed/", redirect: "manual" }]);
+  });
+
+  it("rejects a GitHub feed redirect back to the old host", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      asked.push(String(input));
+      return new Response(null, { status: 301, headers: { location: "https://github.blog/changelog/feed/" } });
+    });
+    const result = await readReleaseFeed(source("github"));
+    expect(result.ok).toBe(false);
+    expect(result.failure?.message).toBe(
+      "Request to blog.github.com redirected to github.blog, off the vendor's host",
+    );
+    expect(asked).toEqual(["https://blog.github.com/changelog/feed/"]);
   });
 
   it("a feed that redirects off the vendor's host is a failure and the other host is never asked", async () => {
