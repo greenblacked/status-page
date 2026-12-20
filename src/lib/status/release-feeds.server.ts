@@ -606,6 +606,7 @@ export const RELEASE_SOURCES: readonly ReleaseSource[] = [
     name: "GitHub Changelog",
     url: "https://blog.github.com/changelog/feed/",
     pageUrl: "https://blog.github.com/changelog/",
+    // Post links only. github.com covers blog.github.com, and older posts use github.blog.
     hosts: ["github.blog", "github.com"],
     linkLabel: "Changelog post",
     read: xmlEntries,

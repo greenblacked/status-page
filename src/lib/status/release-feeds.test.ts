@@ -678,18 +678,20 @@ describe("reading one feed", () => {
     expect(asked).toEqual([{ url: "https://blog.github.com/changelog/feed/", redirect: "manual" }]);
   });
 
-  it("rejects a GitHub feed redirect back to the old host", async () => {
+  it.each([
+    ["github.blog", "blog.github.com"],
+    ["blog.github.com", "github.blog"],
+  ])("rejects a GitHub feed redirect from %s to %s even when both allow post links", async (from, to) => {
+    const url = `https://${from}/changelog/feed/`;
     const asked: string[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       asked.push(String(input));
-      return new Response(null, { status: 301, headers: { location: "https://github.blog/changelog/feed/" } });
+      return new Response(null, { status: 301, headers: { location: `https://${to}/changelog/feed/` } });
     });
-    const result = await readReleaseFeed(source("github"));
+    const result = await readReleaseFeed({ ...source("github"), url });
     expect(result.ok).toBe(false);
-    expect(result.failure?.message).toBe(
-      "Request to blog.github.com redirected to github.blog, off the vendor's host",
-    );
-    expect(asked).toEqual(["https://blog.github.com/changelog/feed/"]);
+    expect(result.failure?.message).toBe(`Request to ${from} redirected to ${to}, off the vendor's host`);
+    expect(asked).toEqual([url]);
   });
 
   it("a feed that redirects off the vendor's host is a failure and the other host is never asked", async () => {
