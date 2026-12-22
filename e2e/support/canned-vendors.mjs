@@ -52,7 +52,7 @@ export const ROUTES = {
   "https://aws.amazon.com/about-aws/whats-new/recent/feed/": at(ANCHOR_RELEASES, "aws/whats-new.xml"),
   "https://cloud.google.com/feeds/gcp-release-notes.xml": at(ANCHOR_RELEASES, "gcp/release-notes.xml"),
   "https://www.microsoft.com/releasecommunications/api/v2/azure/rss": at(ANCHOR_RELEASES, "azure/updates.xml"),
-  "https://github.blog/changelog/feed/": at(ANCHOR_RELEASES, "github/changelog.xml"),
+  "https://blog.github.com/changelog/feed/": at(ANCHOR_RELEASES, "github/changelog.xml"),
   "https://docs.gitlab.com/releases/all-releases.xml": at(ANCHOR_RELEASES, "gitlab/releases.xml"),
   "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=730&count=10&maxlength=300&feeds=steam_community_announcements":
     at(ANCHOR_RELEASES, "steam/cs2-news.json"),
