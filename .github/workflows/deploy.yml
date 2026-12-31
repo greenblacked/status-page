@@ -9,9 +9,15 @@ name: Deploy
 # stage and main, and every push to dev, build and dry-run the deploy with no
 # credentials, so a push to dev is checked as a pull request into stage is,
 # whether or not that pull request is open yet. A
-# production deploy that does not answer its smoke test is rolled back to the
-# previous version automatically; a preview that does not answer just fails
-# the job, as production is never touched. Run workflow deploys only main or
+# production deploy that does not answer its smoke test (or whose smoke test
+# is cancelled or times out) is rolled back to the previous version
+# automatically; a preview that does not answer just fails the job, as
+# production is never touched. The smoke test asks the environment's
+# DEPLOY_URL variable and nothing else: the public hostnames sit behind the
+# zone's protection (Access, WAF or bot rules), which can answer GitHub's
+# runners 403 while the Worker is healthy. Without DEPLOY_URL the deploy is
+# neither smoke-tested nor rolled back, and the job says so in a warning.
+# Run workflow deploys only main or
 # stage; any other ref, dev included, fails at the first step. CONTRIBUTING.md#deploying has
 # the setup.
 #
@@ -59,7 +65,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  WRANGLER_SEND_METRICS: 'false'
+  WRANGLER_SEND_METRICS: "false"
 
 jobs:
   build:
@@ -105,7 +111,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           # No package cache. A pnpm store restored from the Actions cache is
@@ -139,7 +145,7 @@ jobs:
         # function would be built twice in it too (see ci.yml).
         run: node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/ci/single-board-cache.ts dist/server
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: worker
           path: dist/
@@ -179,7 +185,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           # No package cache. A pnpm store restored from the Actions cache is
@@ -199,7 +205,7 @@ jobs:
       # verified too, not only the build job's.
       - name: Verify registry signatures
         run: ./scripts/ci/audit-signatures.sh
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: worker
           path: dist/
@@ -224,7 +230,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           # No package cache. A pnpm store restored from the Actions cache is
@@ -245,7 +251,7 @@ jobs:
       # job's, is the one that runs beside the token. No token in this step.
       - name: Verify registry signatures
         run: ./scripts/ci/audit-signatures.sh
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: worker
           path: dist/
@@ -321,8 +327,15 @@ jobs:
           fi
 
       - name: No DEPLOY_URL set
+        id: no-deploy-url
+        # DEPLOY_URL is the only address the smoke test asks. Production's
+        # Custom Domain and the preview URL wrangler prints are not used in
+        # its place: the zone's protection in front of them (Access, WAF or
+        # bot rules) can answer GitHub's runners 403 while the Worker is
+        # healthy, which would fail the job and roll back a good release.
         if: vars.DEPLOY_URL == ''
-        run: echo "::warning::this environment has no DEPLOY_URL variable, so the new version is not smoke-tested and a failed production deploy is not rolled back (CONTRIBUTING.md#deploying)"
+        run: |
+          echo "::warning::this environment has no DEPLOY_URL variable, so the new version is not smoke-tested and a failed production deploy is not rolled back. Its public hostname is not tested in its place, as the protection in front of it (Access, WAF or bot rules) may answer GitHub's runners 403; set DEPLOY_URL to an address the runners can reach (CONTRIBUTING.md#deploying)"
 
       - name: Smoke-test the deployment
         # On stage, DEPLOY_URL is the stage preview's URL. A preview reports no
@@ -332,6 +345,9 @@ jobs:
         # checks may be answered by the previous deployment for a moment.
         id: smoke-test
         if: vars.DEPLOY_URL != ''
+        # Its own limit, inside the job's: a smoke test that hangs fails here,
+        # with time left for the rollback below.
+        timeout-minutes: 10
         # The same checks as CI's preview (scripts/ci/smoke.sh: plain bash,
         # curl and jq, no pnpm and no token), plus --require-ready: a deploy
         # whose /readyz is still 503 at the end serves an all-Unknown or
@@ -362,10 +378,14 @@ jobs:
 
       - name: Roll back the failed deployment
         id: rollback
-        # Only after a smoke test that actually ran and failed: a build or
-        # auth failure earlier leaves nothing new deployed to roll back from.
-        # Production only: a preview has no traffic to roll back.
-        if: failure() && steps.smoke-test.outcome == 'failure' && needs.build.outputs.environment == 'production'
+        # Only once the deploy reported its version, and only after a smoke
+        # test that actually ran and failed, or was cancelled or timed out
+        # before it passed, or a run cancelled between the deploy and the
+        # smoke test (which then never starts, so it reads skipped): a build
+        # or auth failure earlier leaves nothing new deployed to roll back
+        # from. Production only: a preview has no traffic to roll back. Never
+        # without DEPLOY_URL: its smoke test is skipped by design, not cut short.
+        if: (failure() || cancelled()) && vars.DEPLOY_URL != '' && needs.build.outputs.environment == 'production' && steps.deploy.outputs.version_id != '' && (steps.smoke-test.outcome == 'failure' || steps.smoke-test.outcome == 'cancelled' || (cancelled() && steps.smoke-test.outcome == 'skipped'))
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -385,7 +405,7 @@ jobs:
         # answering: wait until /healthz stops naming the failed version. The
         # version rolled back to may predate X-Worker-Version and send none,
         # which counts as not the failed one.
-        if: failure() && steps.rollback.outputs.rolled_back == 'true'
+        if: (failure() || cancelled()) && steps.rollback.outputs.rolled_back == 'true'
         env:
           DEPLOY_URL: ${{ vars.DEPLOY_URL }}
           FAILED_VERSION: ${{ steps.deploy.outputs.version_id }}

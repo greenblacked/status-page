@@ -1,0 +1,53 @@
+name: Attribution
+
+# Removes the lines some tools add to what they post for you (a "Generated
+# with" footer, a co-author trailer, a session link) from a pull request's
+# description, comments, review comments and reviews. scripts/ci/attribution.cjs
+# is the whole rule. It never rewrites a commit message.
+#
+# The token can edit pull requests, so whose code runs matters. A comment runs
+# the copy on the default branch, whoever wrote it. The other events run the
+# pull request's own copy, so they are limited to branches of this repository,
+# whose authors can push here anyway; on a fork's pull request the next comment
+# cleans it instead. An edit made with GITHUB_TOKEN starts no run, so this
+# cannot loop.
+#
+# issue_comment fires only for workflow files on the default branch, so
+# comments are cleaned as they are posted once this is merged to main.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  pull_request_review:
+    types: [submitted, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+  issue_comment:
+    types: [created, edited]
+
+permissions: {}
+
+jobs:
+  clean:
+    name: remove attribution lines
+    # Dependabot's own events get a read-only token, and its text is kept as is.
+    if: >-
+      github.actor != 'dependabot[bot]'
+      && (github.event.issue.pull_request
+      || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { clean } = require(`${process.env.GITHUB_WORKSPACE}/scripts/ci/attribution.cjs`);
+            await clean({ github, context, core });
