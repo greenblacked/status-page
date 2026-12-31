@@ -2258,7 +2258,13 @@ test("never clips the search placeholder, at any width", async ({ page }, testIn
       probe.remove();
       return {
         text,
-        room: element.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight),
+        // Not clientWidth: newer Chromium already leaves an input's padding out of it.
+        room:
+          element.offsetWidth -
+          Number.parseFloat(style.borderLeftWidth) -
+          Number.parseFloat(style.borderRightWidth) -
+          Number.parseFloat(style.paddingLeft) -
+          Number.parseFloat(style.paddingRight),
       };
     });
   for (const [width, placeholder] of [
