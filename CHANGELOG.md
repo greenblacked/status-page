@@ -15,6 +15,7 @@ Each release's section becomes its GitHub Release notes, so write entries for so
 ### Security
 
 - The schema library `zod` is updated from 4.6.5 to 4.6.7 for a published HIGH advisory (CVE-2023-54404). It comes in through TanStack Start's router tooling, which is a production dependency, so it also ships in the Docker image's `node_modules`; rebuild the image to pick up the fix.
+- The YAML library `js-yaml` is updated from 4.3.2 to 4.3.3 for a published HIGH advisory (CVE-2026-162278). It comes in through TanStack Start's build tooling and also ships in the Docker image's `node_modules`; rebuild the image to pick up the fix.
 
 ### Added
 
