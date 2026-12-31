@@ -6,6 +6,8 @@ Each release's section becomes its GitHub Release notes, so write entries for so
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-22
+
 ### Fixed
 
 - Restore GitHub's changelog release line by reading its new official feed directly.
@@ -13,6 +15,7 @@ Each release's section becomes its GitHub Release notes, so write entries for so
 ### Security
 
 - The schema library `zod` is updated from 4.6.5 to 4.6.7 for a published HIGH advisory (CVE-2023-54404). It comes in through TanStack Start's router tooling, which is a production dependency, so it also ships in the Docker image's `node_modules`; rebuild the image to pick up the fix.
+- The YAML library `js-yaml` is updated from 4.3.2 to 4.3.3 for a published HIGH advisory (CVE-2026-162278). It comes in through TanStack Start's build tooling and also ships in the Docker image's `node_modules`; rebuild the image to pick up the fix.
 
 ### Added
 
@@ -314,7 +317,8 @@ First tagged release.
   - one triage comment per pull request that explains failed checks;
   - an hourly job that checks the live vendor endpoints and opens one issue for each broken source.
 
-[Unreleased]: https://github.com/greenblacked/status-page/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/greenblacked/status-page/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/greenblacked/status-page/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/greenblacked/status-page/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/greenblacked/status-page/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/greenblacked/status-page/compare/v0.7.1...v0.7.2

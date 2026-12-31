@@ -1613,6 +1613,28 @@ describe("collectAllServices against stubbed vendor payloads", () => {
       expect(apple.components.map((component) => component.name)).toEqual(["iCloud Mail"]);
     });
 
+    it.each([
+      ["services missing", {}, "Apple payload is not a list"],
+      ["services an object", { services: {} }, "Apple payload is not a list"],
+      [
+        "events an object holding an ongoing outage",
+        { services: [{ serviceName: "iCloud Mail", events: { a: { eventStatus: "ongoing", statusType: "outage" } } }] },
+        "Apple events payload is not a list",
+      ],
+    ])("Apple: %s is a parser failure, not an all-clear", async (_shape, payload, message) => {
+      stubFetch({ [URLS.apple]: json(payload) });
+      const apple = await collect("apple");
+      expect(apple.health).toBe("unknown");
+      expect(apple.failure).toEqual({ kind: "parser", message });
+    });
+
+    it("Apple: a service that lists no events is operational", async () => {
+      stubFetch({ [URLS.apple]: json({ services: [{ serviceName: "iCloud Mail" }] }) });
+      const apple = await collect("apple");
+      expect(apple.failure).toBeUndefined();
+      expect(apple.health).toBe("operational");
+    });
+
     it("CS2 Europe: a null pop is skipped and the others are read", async () => {
       const pops = Object.fromEntries(
         ["fra", "hel", "lhr"].map((code) => [code, { desc: code, geo: [10, 50], relays: [{ ipv4: "1.2.3.4" }] }]),

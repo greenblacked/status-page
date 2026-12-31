@@ -1330,9 +1330,12 @@ async function collectApple(): Promise<ServiceSnapshot> {
     const incidents: Incident[] = [];
     const components: ComponentHealth[] = [];
     const upcoming: UpcomingMaintenance[] = [];
-    const appleServices = records<NonNullable<AppleStatus["services"]>[number]>(value.services);
+    const appleServices = records<NonNullable<AppleStatus["services"]>[number]>(expectArray(value.services, "Apple"));
     for (const service of appleServices) {
-      const events = records<NonNullable<(typeof service)["events"]>[number]>(service.events);
+      // A service may list no events, but events in another shape could hide an outage.
+      const events = records<NonNullable<(typeof service)["events"]>[number]>(
+        expectArray(service.events ?? [], "Apple events"),
+      );
       for (const event of events.filter(appleEventUpcoming)) {
         upcoming.push({
           id: `${service.serviceName}-${event.epochStartDate ?? event.datePosted ?? event.message}`,
