@@ -9,6 +9,7 @@ Each release's section becomes its GitHub Release notes, so write entries for so
 ### Fixed
 
 - The board waits for a scrolling page to settle before applying a background update, even when Safari delays scroll events.
+- Search keeps focus on iPhone Safari when filtering moves the page from the floating bar to the main search field.
 
 ### Security
 
