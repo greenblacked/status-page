@@ -21,6 +21,7 @@ import {
   maxScroll,
   openBoard,
   openWithFixture,
+  pageHasSeen,
   pressSettled,
   refreshInto,
   SERVICES,
@@ -209,8 +210,11 @@ test.describe("mobile layout @layout", () => {
         await expectNone(page, testInfo, "floating bar up", (await read()).small);
 
         // A card's Details.
-        await page.locator("[data-release-details-trigger]").first().scrollIntoViewIfNeeded();
-        await page.locator("[data-release-details-trigger]").first().click();
+        const detailsTrigger = page.locator("[data-release-details-trigger]").first();
+        await detailsTrigger.evaluate((trigger) => trigger.scrollIntoView({ block: "center", behavior: "instant" }));
+        await pageHasSeen(page);
+        await barSettled(controlBar(page));
+        await detailsTrigger.click();
         const details = page.locator("dialog[data-release-details][open]");
         await expect(details).toBeVisible();
         await dialogSettled(details);
