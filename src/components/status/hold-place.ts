@@ -22,6 +22,13 @@ function motion(): MotionTracker {
   return tracker;
 }
 
+/** The position can still change between scroll events, especially during a glide on iOS. */
+function sampleMotion(): MotionTracker {
+  const track = motion();
+  if (typeof window !== "undefined" && document.visibilityState !== "hidden") track.sampleScroll(window.scrollY);
+  return track;
+}
+
 /**
  * Feeds the page's touch and scroll events to the tracker for as long as something watches (counted, so a second
  * board in a test or a remount does not double the listeners). Touch events, not pointer events: the browser
@@ -31,23 +38,27 @@ function motion(): MotionTracker {
 function watchMotion(): () => void {
   const track = motion();
   if (watchers++ === 0) {
+    track.reset();
+    track.seedScroll(window.scrollY);
     window.addEventListener("scroll", onScroll, { passive: true });
     for (const type of TOUCH_EVENTS) window.addEventListener(type, onTouch, { passive: true, capture: true });
-    document.addEventListener("visibilitychange", onHide);
+    document.addEventListener("visibilitychange", onVisibilityChange);
   }
   return () => {
     if (--watchers > 0) return;
     window.removeEventListener("scroll", onScroll);
     for (const type of TOUCH_EVENTS) window.removeEventListener(type, onTouch, { capture: true });
-    document.removeEventListener("visibilitychange", onHide);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
     track.reset();
   };
 }
 const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend", "touchcancel"] as const;
-const onScroll = () => motion().scrolled();
+const onScroll = () => motion().scrolled(window.scrollY);
 const onTouch = (event: TouchEvent) => motion().touched(event.touches.length);
-const onHide = () => {
-  if (document.visibilityState === "hidden") motion().reset();
+const onVisibilityChange = () => {
+  const track = motion();
+  if (document.visibilityState === "hidden") track.reset();
+  else track.seedScroll(window.scrollY);
 };
 
 /** The first thing in view under the root, as scroll anchoring picks it: the first child wholly in view, else the deepest one cut by the top edge. */
@@ -154,7 +165,8 @@ export function useHeldBoard<T>(root: RefObject<HTMLElement | null>, latest: T):
 
   // Derived while rendering, which is the one place the old layout is still on the page to be read.
   const waiting = latest !== shown;
-  if (waiting && (performance.now() < hurriedUntil.current || !motion().moving())) {
+  const currentMotion = waiting ? sampleMotion() : null;
+  if (currentMotion && (performance.now() < hurriedUntil.current || !currentMotion.moving())) {
     const element = root.current;
     const picked = element ? pickAnchor(element, input.spot()) : null;
     anchor.current = element && picked ? holdsOf(element, picked) : null;
@@ -168,7 +180,7 @@ export function useHeldBoard<T>(root: RefObject<HTMLElement | null>, latest: T):
     if (!waiting) return;
     let timer = 0;
     const look = () => {
-      const wait = motion().restsIn();
+      const wait = sampleMotion().restsIn();
       if (wait > 0) timer = window.setTimeout(look, wait);
       else {
         again();

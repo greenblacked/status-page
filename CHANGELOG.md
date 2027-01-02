@@ -6,6 +6,10 @@ Each release's section becomes its GitHub Release notes, so write entries for so
 
 ## [Unreleased]
 
+### Fixed
+
+- The board waits for a scrolling page to settle before applying a background update, even when Safari delays scroll events.
+
 ### Security
 
 - Every response now sends `Cross-Origin-Embedder-Policy: require-corp`, so the page loads nothing from another origin that has not agreed to it.
