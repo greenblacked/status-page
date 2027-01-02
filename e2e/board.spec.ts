@@ -2258,7 +2258,13 @@ test("never clips the search placeholder, at any width", async ({ page }, testIn
       probe.remove();
       return {
         text,
-        room: element.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight),
+        // Not clientWidth: newer Chromium already leaves an input's padding out of it.
+        room:
+          element.offsetWidth -
+          Number.parseFloat(style.borderLeftWidth) -
+          Number.parseFloat(style.borderRightWidth) -
+          Number.parseFloat(style.paddingLeft) -
+          Number.parseFloat(style.paddingRight),
       };
     });
   for (const [width, placeholder] of [
@@ -5663,10 +5669,9 @@ async function drawnFonts(page: Page, selector: string): Promise<string[]> {
 // The self-hosted Inter is font-display: optional (src/styles.css). Chromium uses an optional font that was not
 // preloaded only if it is ready when the page starts to render (in practice, already cached); Inter that comes later
 // is fetched and cached, but the page view keeps the system font it was drawn in, so nothing re-wraps and the hero's
-// links do not jump. A later load can draw in Inter from the first paint (e2e/font-cache.spec.ts covers a return
-// visit in a new browser session; the second view below stays in one session, where the font is in memory). The page
-// is a phone, a tablet and a desktop in turn, over a board with no line to move (calm), the plain fixture and the
-// longest hero (the most lines on a phone).
+// links do not jump. A later load can draw in Inter from the first paint (e2e/font-cache.spec.ts verifies this with
+// a fresh disk cache entry in a new browser session). The cases cover a calm board, the plain fixture and the
+// longest hero (the most lines on a phone), on a phone, a tablet and a desktop.
 //
 // A shift of "none" is under 0.0005: a relative time that ticks over while the test waits ("since 4 min") moves its
 // chip by 0.00002 to 0.00012, and a swap to Inter (font-display: swap) moves these boards by 0.0013 to 0.0023.
@@ -5764,22 +5769,29 @@ for (const [name, makeBoard, ready] of FONT_BOARDS) {
     expect(await drawnFonts(page, "h1"), "the headline after another refresh").toEqual(before);
   });
 
-  test(`draws ${name} in the cached self-hosted Inter from the first paint`, async ({ page, browserName }) => {
+  test(`keeps the first headline font on a return visit with self-hosted Inter on ${name}`, async ({
+    page,
+    browserName,
+  }) => {
     test.skip(browserName !== "chromium", "the fallback faces are what Chromium draws on Android, Windows and Linux");
-    // No route yet: a routed page has its HTTP cache switched off, and the cache is what this test is about.
-    // The first view fetches Inter (and may draw without it); the second finds it in the cache.
+    // Keep both navigations unrouted so Chromium can reuse its cache. Even with a warm cache, optional Inter
+    // can arrive after the second view has chosen its first face. That face must stay in use for the whole view.
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await hydrated(page);
     await page.evaluate(() => document.fonts.load("400 16px Inter"));
     expect(await interStatus(page)).toBe("loaded");
     await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("h1")).toBeVisible();
+    const before = await drawnFonts(page, "h1");
+    expect(before.length, "the return visit's headline is drawn in some font").toBeGreaterThan(0);
     await hydrated(page);
-    expect((await drawnFonts(page, "h1")).some(isInter), "the second view's headline is drawn in Inter").toBe(true);
-    // And it stays so once the board is the one under test.
+    await fontsSettled(page);
+    expect(await interStatus(page), "Inter is available on the return visit").toBe("loaded");
+    expect(await drawnFonts(page, "h1"), "the headline after fonts settle").toEqual(before);
     await serveBoard(page, () => makeBoard(Date.now()));
     await pressRefresh(page, page.getByRole("button", { name: "Refresh status now" }).first());
     await expect(page.locator(`#service-${ready.id}`).getByText(ready.label, { exact: true }).first()).toBeVisible();
-    expect((await drawnFonts(page, "h1")).some(isInter), "the board's headline is drawn in Inter").toBe(true);
+    expect(await drawnFonts(page, "h1"), "the headline after the fixture board redraws").toEqual(before);
   });
 }
 

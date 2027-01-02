@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   boundId,
@@ -91,7 +91,7 @@ const RUNS = Number(process.env.FUZZ_RUNS ?? 200);
 if (!Number.isInteger(SEED) || !Number.isInteger(RUNS) || RUNS < 1) {
   throw new Error("FUZZ_SEED and FUZZ_RUNS must be integers (FUZZ_RUNS at least 1)");
 }
-const run = (numRuns = RUNS): fc.Parameters<unknown> => ({ seed: SEED, numRuns });
+const run = (numRuns = RUNS) => ({ seed: SEED, numRuns });
 
 // Any text, lone surrogates included (what JSON.parse of "\ud800" yields).
 const anyText = fc.string({ unit: "binary", maxLength: 400 });
@@ -106,8 +106,8 @@ const ISO = /^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const HEALTHS: Health[] = ["operational", "degraded", "outage", "maintenance", "unknown"];
 
 describe("bounds", () => {
-  it("clip: at most max units, unchanged when it fits, never splits a surrogate pair", () => {
-    fc.assert(
+  it("clip: at most max units, unchanged when it fits, never splits a surrogate pair", async () => {
+    await fc.assert(
       fc.property(wellFormed, fc.integer({ min: 1, max: 600 }), (text, max) => {
         const out = clip(text, max);
         expect(out.length).toBeLessThanOrEqual(max);
@@ -119,8 +119,8 @@ describe("bounds", () => {
     );
   });
 
-  it("clip: is idempotent and takes any text without throwing", () => {
-    fc.assert(
+  it("clip: is idempotent and takes any text without throwing", async () => {
+    await fc.assert(
       fc.property(anyText, fc.integer({ min: 1, max: 600 }), (text, max) => {
         const once = clip(text, max);
         expect(once.length).toBeLessThanOrEqual(max);
@@ -130,8 +130,8 @@ describe("bounds", () => {
     );
   });
 
-  it("boundId: within MAX_ID_CHARS, stable, and a short id is untouched", () => {
-    fc.assert(
+  it("boundId: within MAX_ID_CHARS, stable, and a short id is untouched", async () => {
+    await fc.assert(
       fc.property(wellFormed, fc.integer({ min: 0, max: 600 }), (text, extra) => {
         const id = text + "x".repeat(extra);
         const out = boundId(id);
@@ -144,8 +144,8 @@ describe("bounds", () => {
     );
   });
 
-  it("boundId: long ids that share a start stay different", () => {
-    fc.assert(
+  it("boundId: long ids that share a start stay different", async () => {
+    await fc.assert(
       fc.property(fc.string({ minLength: 1, maxLength: 30 }), fc.string({ minLength: 1, maxLength: 30 }), (a, b) => {
         fc.pre(a !== b);
         const start = "s".repeat(MAX_ID_CHARS);
@@ -179,8 +179,8 @@ describe("bounds", () => {
     }),
   });
 
-  it("boundSnapshot: every vendor string is held to its limit, whatever the snapshot holds", () => {
-    fc.assert(
+  it("boundSnapshot: every vendor string is held to its limit, whatever the snapshot holds", async () => {
+    await fc.assert(
       fc.property(snapshot, (fields) => {
         const input = {
           id: "gcp",
@@ -218,7 +218,7 @@ describe("bounds", () => {
 });
 
 describe("changelog", () => {
-  it("parseMikrotikNewest: null, or a version fit for a URL path and a real timestamp", () => {
+  it("parseMikrotikNewest: null, or a version fit for a URL path and a real timestamp", async () => {
     const body = fc.oneof(
       anyText,
       fc
@@ -228,7 +228,7 @@ describe("changelog", () => {
         )
         .map(([version, stamp]) => `${version} ${stamp}`),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(body, (text) => {
         const parsed = parseMikrotikNewest(text);
         if (parsed === null) return;
@@ -244,8 +244,8 @@ describe("changelog", () => {
     );
   });
 
-  it("mikrotikChangelogUrl: only a version that passes isMikrotikVersion gets a URL, and it stays on the host", () => {
-    fc.assert(
+  it("mikrotikChangelogUrl: only a version that passes isMikrotikVersion gets a URL, and it stays on the host", async () => {
+    await fc.assert(
       fc.property(anyText, (version) => {
         const url = mikrotikChangelogUrl(version);
         expect(url === null).toBe(!isMikrotikVersion(version));
@@ -255,11 +255,11 @@ describe("changelog", () => {
     );
   });
 
-  it("summarizeMikrotikChangelog: always a non-empty line", () => {
+  it("summarizeMikrotikChangelog: always a non-empty line", async () => {
     const changelog = fc
       .array(fc.oneof(anyText, fc.constantFrom("What's new in 7.17:", "*) bridge - fix;", "", "  ")), { maxLength: 12 })
       .map((lines) => lines.join("\n"));
-    fc.assert(
+    await fc.assert(
       fc.property(changelog, (text) => {
         const summary = summarizeMikrotikChangelog(text);
         expect(summary.trim()).not.toBe("");
@@ -268,7 +268,7 @@ describe("changelog", () => {
     );
   });
 
-  it("parseAppleOsTitle: null, or a known family with a short one-line version", () => {
+  it("parseAppleOsTitle: null, or a known family with a short one-line version", async () => {
     const title = fc.oneof(
       anyText,
       fc
@@ -279,7 +279,7 @@ describe("changelog", () => {
         )
         .map(([family, gap, rest]) => `${family}${gap}${rest}`),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(title, (text) => {
         const parsed = parseAppleOsTitle(text);
         if (parsed === null) return;
@@ -293,7 +293,7 @@ describe("changelog", () => {
     );
   });
 
-  it("appleOsReleases and latestAppleOsByFamily: an odd date never costs the other releases", () => {
+  it("appleOsReleases and latestAppleOsByFamily: an odd date never costs the other releases", async () => {
     const item = fc.record({
       title: fc.oneof(
         anyText,
@@ -309,7 +309,7 @@ describe("changelog", () => {
       ),
       link: fc.option(anyText, { nil: undefined }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(item, { maxLength: 30 }), (items) => {
         const releases = appleOsReleases(items);
         for (const release of releases) {
@@ -323,10 +323,10 @@ describe("changelog", () => {
     );
   });
 
-  it("version maps: format then parse gives back the entries, the last of a repeated name winning", () => {
+  it("version maps: format then parse gives back the entries, the last of a repeated name winning", async () => {
     const name = fc.stringMatching(/^[^|=\n]{1,12}$/).filter((text) => text !== "__proto__");
     const version = fc.stringMatching(/^[^|\n]{1,12}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(fc.record({ name, version }), { maxLength: 8 }), (entries) => {
         const parsed = parseVersionMap(formatVersionMap(entries));
         const expected: Record<string, string> = {};
@@ -337,9 +337,9 @@ describe("changelog", () => {
     );
   });
 
-  it("version maps with any raw value parses to a plain object, and a diff names only what changed", () => {
+  it("version maps with any raw value parses to a plain object, and a diff names only what changed", async () => {
     const raw = fc.oneof(anyText, fc.integer(), fc.constant(undefined));
-    fc.assert(
+    await fc.assert(
       fc.property(raw, raw, (before, after) => {
         const map = parseVersionMap(before);
         expect(Object.getPrototypeOf(map)).toBe(Object.prototype);
@@ -350,8 +350,8 @@ describe("changelog", () => {
     );
   });
 
-  it("release ages with any date text, or none, reads as a string or a boolean without throwing", () => {
-    fc.assert(
+  it("release ages with any date text, or none, reads as a string or a boolean without throwing", async () => {
+    await fc.assert(
       fc.property(fc.option(anyText, { nil: undefined }), fc.integer({ min: 0, max: 8.64e15 }), (iso, now) => {
         expect(typeof formatReleaseAge(iso)).toBe("string");
         expect(typeof isFreshRelease(iso, now)).toBe("boolean");
@@ -426,8 +426,8 @@ const markup = fc
   .map((parts) => parts.join(""));
 
 describe("windows release page", () => {
-  it("readHtmlTables with any markup yields tables inside the ceilings", () => {
-    fc.assert(
+  it("readHtmlTables with any markup yields tables inside the ceilings", async () => {
+    await fc.assert(
       fc.property(markup, (html) => {
         const tables = readHtmlTables(html);
         expect(tables.length).toBeLessThanOrEqual(40);
@@ -447,12 +447,12 @@ describe("windows release page", () => {
     );
   });
 
-  it("readHtmlTables: a well-formed table comes back cell for cell", () => {
+  it("readHtmlTables: a well-formed table comes back cell for cell", async () => {
     const cell = fc
       .stringMatching(/^[A-Za-z0-9 .-]{1,20}$/)
       .map((text) => text.trim().replace(/\s+/g, " "))
       .filter(Boolean);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(fc.array(cell, { minLength: 1, maxLength: 5 }), { minLength: 1, maxLength: 8 }), (rows) => {
         const html = `<table>${rows.map((row) => `<tr>${row.map((text) => `<td>${text}</td>`).join("")}</tr>`).join("")}</table>`;
         expect(readHtmlTables(html)).toEqual([rows]);
@@ -461,13 +461,13 @@ describe("windows release page", () => {
     );
   });
 
-  it("parseWindowsVersion, parseWindowsDate and parseWindowsBuild: null or well-formed, and found in the text", () => {
+  it("parseWindowsVersion, parseWindowsDate and parseWindowsBuild: null or well-formed, and found in the text", async () => {
     const text = fc.oneof(
       anyText,
       markup,
       fc.constantFrom("Windows 11, version 26H2 (OS build 26300.1234)", "2026-02-30"),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(text, (cell) => {
         const version = parseWindowsVersion(cell);
         if (version !== null) {
@@ -490,7 +490,7 @@ describe("windows release page", () => {
     );
   });
 
-  it("windowsReleases with any tables give at most four versions, newest first", () => {
+  it("windowsReleases with any tables give at most four versions, newest first", async () => {
     const cell = fc.oneof(
       anyText,
       fc.constantFrom(
@@ -504,7 +504,7 @@ describe("windows release page", () => {
       ),
     );
     const tables = fc.array(fc.array(fc.array(cell, { maxLength: 6 }), { maxLength: 10 }), { maxLength: 4 });
-    fc.assert(
+    await fc.assert(
       fc.property(tables, (input) => {
         const releases = windowsReleases(input);
         expect(releases.length).toBeLessThanOrEqual(4);
@@ -521,7 +521,7 @@ describe("windows release page", () => {
     );
   });
 
-  it("windowsReleases: a version table gives its four newest versions, as a sort by date would", () => {
+  it("windowsReleases: a version table gives its four newest versions, as a sort by date would", async () => {
     const day = fc
       .integer({ min: Date.UTC(2021, 0, 1), max: Date.UTC(2035, 11, 31) })
       .map((ms) => new Date(ms).toISOString().slice(0, 10));
@@ -529,7 +529,7 @@ describe("windows release page", () => {
       fc.tuple(fc.integer({ min: 21, max: 39 }), fc.constantFrom("H1", "H2")).map(([year, half]) => `${year}${half}`),
       { minLength: 1, maxLength: 9 },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         versions.chain((list) =>
           fc.tuple(fc.constant(list), fc.array(day, { minLength: list.length, maxLength: list.length })),
@@ -560,8 +560,8 @@ describe("windows release page", () => {
 });
 
 describe("feeds and payloads", () => {
-  it("parseRssItems with any markup gives at most MAX_RSS_ITEMS items, all text", () => {
-    fc.assert(
+  it("parseRssItems with any markup gives at most MAX_RSS_ITEMS items, all text", async () => {
+    await fc.assert(
       fc.property(markup, (xml) => {
         const items = parseRssItems(xml);
         expect(items.length).toBeLessThanOrEqual(MAX_RSS_ITEMS);
@@ -575,12 +575,12 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("parseRssItems: a well-formed feed comes back item for item, in order", () => {
+  it("parseRssItems: a well-formed feed comes back item for item, in order", async () => {
     const text = fc
       .stringMatching(/^[A-Za-z0-9 ]{1,20}$/)
       .map((value) => value.trim())
       .filter(Boolean);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(fc.record({ title: text, description: text }), { maxLength: 20 }), (entries) => {
         const xml = entries
           .map((entry) => `<item><title>${entry.title}</title><description>${entry.description}</description></item>`)
@@ -591,8 +591,8 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("decodeXmlEntities: text without '&' is untouched, and well-formed text stays well-formed", () => {
-    fc.assert(
+  it("decodeXmlEntities: text without '&' is untouched, and well-formed text stays well-formed", async () => {
+    await fc.assert(
       fc.property(wellFormed, (text) => {
         const decoded = decodeXmlEntities(text);
         if (!text.includes("&")) expect(decoded).toBe(text);
@@ -600,7 +600,7 @@ describe("feeds and payloads", () => {
       }),
       run(),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(markup, (text) => {
         expect(LONE_SURROGATE.test(decodeXmlEntities(text))).toBe(false);
       }),
@@ -608,8 +608,8 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("decodeXmlField: CDATA content is literal, never decoded", () => {
-    fc.assert(
+  it("decodeXmlField: CDATA content is literal, never decoded", async () => {
+    await fc.assert(
       fc.property(
         wellFormed.filter((text) => !text.includes("]]>")),
         (text) => {
@@ -618,7 +618,7 @@ describe("feeds and payloads", () => {
       ),
       run(),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(markup, (raw) => {
         expect(typeof decodeXmlField(raw)).toBe("string");
       }),
@@ -626,15 +626,15 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("unwrapJsonp: returns the input or a slice of it", () => {
-    fc.assert(
+  it("unwrapJsonp: returns the input or a slice of it", async () => {
+    await fc.assert(
       fc.property(fc.oneof(anyText, markup), (body) => {
         const out = unwrapJsonp(body);
         expect(out === body || body.includes(out)).toBe(true);
       }),
       run(),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.stringMatching(/^[A-Za-z_$][\w$]{0,10}$/), wellFormed.filter(Boolean), (callback, json) => {
         expect(unwrapJsonp(`${callback}(${json})`)).toBe(json);
       }),
@@ -642,13 +642,13 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("grok feed with any title and description read as a service and a health", () => {
+  it("grok feed with any title and description read as a service and a health", async () => {
     const item = fc.record({
       title: fc.oneof(anyText, fc.constantFrom("[Grok (iOS)] Models outage", "[API] x"), markup),
       description: fc.oneof(anyText, markup),
       pubDate: fc.option(anyText, { nil: undefined }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(item, { maxLength: 12 }), (items) => {
         for (const entry of items) {
           const service = grokTitleService(entry.title);
@@ -666,13 +666,13 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("azureItemHealth: one of the five healths for any title, over only when it begins with a resolution", () => {
+  it("azureItemHealth: one of the five healths for any title, over only when it begins with a resolution", async () => {
     const title = fc.oneof(
       anyText,
       markup,
       fc.constantFrom("RESOLVED - x", "Post Incident Review (PIR) - y", "Service unavailable", "Planned maintenance"),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(title, fc.option(anyText, { nil: undefined }), (text, pubDate) => {
         expect(HEALTHS).toContain(azureItemHealth(text));
         if (azureItemHealth(text) === "operational") {
@@ -684,7 +684,7 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("fromStatusIo with any JSON is a snapshot inside the board's states, or a thrown parser failure", () => {
+  it("fromStatusIo with any JSON is a snapshot inside the board's states, or a thrown parser failure", async () => {
     const code = fc.oneof(fc.constantFrom(100, 200, 300, 400, 500, 600), fc.jsonValue());
     const event = fc.oneof(
       fc.jsonValue(),
@@ -721,7 +721,7 @@ describe("feeds and payloads", () => {
         }),
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(payload, (value) => {
         try {
           const snapshot = fromStatusIo("gitlab", value as never, 1, "pg");
@@ -744,13 +744,13 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("fromStatusIo with arrays of any length past the bound reads at most MAX_SCANNED_ROWS of each", () => {
+  it("fromStatusIo with arrays of any length past the bound reads at most MAX_SCANNED_ROWS of each", async () => {
     const row = fc.oneof(
       fc.constant({}),
       fc.record({ name: anyText, status_code: fc.constantFrom(100, 300, 500) }),
       fc.constant(null),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: MAX_SCANNED_ROWS * 3 }),
         fc.integer({ min: 0, max: MAX_SCANNED_ROWS * 3 }),
@@ -785,8 +785,8 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("saysResolved: a boolean for any text, and never true for text without the word", () => {
-    fc.assert(
+  it("saysResolved: a boolean for any text, and never true for text without the word", async () => {
+    await fc.assert(
       fc.property(anyText, (text) => {
         expect(typeof saysResolved(text)).toBe("boolean");
         if (!/resolved/i.test(text)) expect(saysResolved(text)).toBe(false);
@@ -795,8 +795,8 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("parseGoogleProducts with any JSON gives distinct, trimmed, non-empty titles", () => {
-    fc.assert(
+  it("parseGoogleProducts with any JSON gives distinct, trimmed, non-empty titles", async () => {
+    await fc.assert(
       fc.property(
         fc.oneof(fc.jsonValue(), fc.array(fc.jsonValue()), fc.record({ products: fc.array(fc.jsonValue()) })),
         (payload) => {
@@ -812,7 +812,7 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("parseInstatusComponents with any JSON gives named components with a known health", () => {
+  it("parseInstatusComponents with any JSON gives named components with a known health", async () => {
     const row = fc.oneof(
       fc.jsonValue(),
       fc.record({
@@ -821,7 +821,7 @@ describe("feeds and payloads", () => {
         description: anyText,
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.oneof(fc.jsonValue(), fc.record({ components: fc.array(row, { maxLength: 8 }) })), (payload) => {
         for (const component of parseInstatusComponents(payload)) {
           expect(component.name).not.toBe("");
@@ -833,9 +833,9 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("steamCmCount: a count never above the rows listed", () => {
+  it("steamCmCount: a count never above the rows listed", async () => {
     const rows = fc.array(fc.oneof(fc.jsonValue(), fc.record({ endpoint: anyText })), { maxLength: 10 });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.oneof(fc.jsonValue(), fc.record({ response: fc.record({ success: fc.boolean(), serverlist: rows }) })),
         (payload) => {
@@ -850,8 +850,8 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("epochToIso and isoTimestamp: undefined, or an ISO string that reads back as the same instant", () => {
-    fc.assert(
+  it("epochToIso and isoTimestamp: undefined, or an ISO string that reads back as the same instant", async () => {
+    await fc.assert(
       fc.property(
         fc.oneof(fc.jsonValue(), fc.double(), fc.integer(), anyText),
         fc.constantFrom(1, 1000),
@@ -867,8 +867,8 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("isoTimestamp: a loose 'YYYY-MM-DD HH:MM' is read as UTC", () => {
-    fc.assert(
+  it("isoTimestamp: a loose 'YYYY-MM-DD HH:MM' is read as UTC", async () => {
+    await fc.assert(
       fc.property(
         fc.date({ min: new Date("2000-01-01"), max: new Date("2099-12-31"), noInvalidDate: true }),
         (date) => {
@@ -880,7 +880,7 @@ describe("feeds and payloads", () => {
     );
   });
 
-  it("AWS events: the newest log entry wins, and any event reads as active or not", () => {
+  it("AWS events: the newest log entry wins, and any event reads as active or not", async () => {
     const entry = fc.record(
       {
         summary: fc.string({ maxLength: 30 }),
@@ -904,7 +904,7 @@ describe("feeds and payloads", () => {
       },
       { requiredKeys: [] },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(event, fc.integer({ min: 0, max: 4_000_000_000_000 }), (input, now) => {
         const latest = awsLatestLog(input);
         const log = input.event_log ?? [];
@@ -968,8 +968,8 @@ const feedMarkup = fc
 const TAG_LIKE = /<\/?[a-zA-Z][^<>]*>/;
 
 describe("incident feeds", () => {
-  it("parseRssItems with any RSS or Atom markup gives at most MAX_RSS_ITEMS items, all text", () => {
-    fc.assert(
+  it("parseRssItems with any RSS or Atom markup gives at most MAX_RSS_ITEMS items, all text", async () => {
+    await fc.assert(
       fc.property(feedMarkup, (xml) => {
         let items: ReturnType<typeof parseRssItems>;
         try {
@@ -992,8 +992,8 @@ describe("incident feeds", () => {
     );
   });
 
-  it("parseFeedDate reads any text as a finite epoch or none, and never throws", () => {
-    fc.assert(
+  it("parseFeedDate reads any text as a finite epoch or none, and never throws", async () => {
+    await fc.assert(
       fc.property(fc.oneof(feedMarkup, anyText), (value) => {
         const at = parseFeedDate(value);
         if (at !== undefined) expect(Number.isFinite(at)).toBe(true);
@@ -1004,8 +1004,8 @@ describe("incident feeds", () => {
 });
 
 describe("release feeds", () => {
-  it("parseFeedItems with any markup gives a handful of entries, all text, with a real ISO date or none", () => {
-    fc.assert(
+  it("parseFeedItems with any markup gives a handful of entries, all text, with a real ISO date or none", async () => {
+    await fc.assert(
       fc.property(feedMarkup, fc.constantFrom("item", "entry"), (xml, kind) => {
         const items = parseFeedItems(xml, kind);
         expect(items.length).toBeLessThanOrEqual(12);
@@ -1021,8 +1021,8 @@ describe("release feeds", () => {
 
   it.each(RELEASE_SOURCES.filter((candidate) => candidate.id !== "cs2-europe"))(
     "$id: whatever the markup is a parser failure or at most five entries of bounded text and a safe link",
-    (candidate) => {
-      fc.assert(
+    async (candidate) => {
+      await fc.assert(
         fc.property(feedMarkup, (xml) => {
           let entries: ReturnType<typeof xmlEntries>;
           try {
@@ -1054,7 +1054,7 @@ describe("release feeds", () => {
     },
   );
 
-  it("CS2: every news payload is a parser failure or at most five posts whose links are built, not taken", () => {
+  it("CS2: every news payload is a parser failure or at most five posts whose links are built, not taken", async () => {
     const steam = RELEASE_SOURCES.find((candidate) => candidate.id === "cs2-europe");
     if (!steam) throw new Error("no CS2 source");
     const post = fc.record(
@@ -1071,7 +1071,7 @@ describe("release feeds", () => {
       fc.jsonValue(),
       fc.array(post, { maxLength: 30 }).map((newsitems) => ({ appnews: { newsitems } })),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(payload, (value) => {
         let entries: ReturnType<typeof jsonEntries>;
         try {
@@ -1094,8 +1094,8 @@ describe("release feeds", () => {
     );
   });
 
-  it("gitlabVersion: a dotted version found in the title, or nothing", () => {
-    fc.assert(
+  it("gitlabVersion: a dotted version found in the title, or nothing", async () => {
+    await fc.assert(
       fc.property(fc.oneof(feedMarkup, anyText), (title) => {
         const version = gitlabVersion(title);
         if (version !== undefined) {
@@ -1107,9 +1107,9 @@ describe("release feeds", () => {
     );
   });
 
-  it("gitlabVersion: the newest of the versions a patch release lists, compared number by number", () => {
+  it("gitlabVersion: the newest of the versions a patch release lists, compared number by number", async () => {
     const version = fc.tuple(fc.nat(30), fc.nat(30), fc.nat(30));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(version, { minLength: 1, maxLength: 6 }), (versions) => {
         const names = versions.map((parts) => parts.join("."));
         const newest = [...versions].sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2])[0]?.join(".");
@@ -1119,8 +1119,8 @@ describe("release feeds", () => {
     );
   });
 
-  it("htmlBlocks, steamNoteLines and dropScripts: bounded plain text for any markup", () => {
-    fc.assert(
+  it("htmlBlocks, steamNoteLines and dropScripts: bounded plain text for any markup", async () => {
+    await fc.assert(
       fc.property(fc.oneof(feedMarkup, anyText), (input) => {
         const blocks = htmlBlocks(input);
         expect(blocks.length).toBeLessThanOrEqual(60);
@@ -1137,8 +1137,8 @@ describe("release feeds", () => {
     );
   });
 
-  it("decodeHtmlNames: never longer than its input, never throws, and leaves text with no '&' alone", () => {
-    fc.assert(
+  it("decodeHtmlNames: never longer than its input, never throws, and leaves text with no '&' alone", async () => {
+    await fc.assert(
       fc.property(fc.oneof(fc.string(), fc.stringMatching(/^[&a-z;#0-9 ]{0,60}$/)), (input) => {
         const out = decodeHtmlNames(input);
         expect(out.length).toBeLessThanOrEqual(input.length);
@@ -1150,7 +1150,7 @@ describe("release feeds", () => {
     );
   });
 
-  it("boundReleaseFeed: nothing, or at most five titled entries, whatever the feed holds", () => {
+  it("boundReleaseFeed: nothing, or at most five titled entries, whatever the feed holds", async () => {
     const entry = fc.record(
       {
         title: fc.oneof(maybeLong, fc.integer(), fc.constant(null)),
@@ -1158,7 +1158,7 @@ describe("release feeds", () => {
       },
       { requiredKeys: [] },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.record(
           {
@@ -1239,8 +1239,8 @@ describe("parsers stay linear", () => {
     ["parseRssItems", parseRssItems],
     ["parseRssItems (Atom)", (input: string) => parseRssItems(`<feed><entry>${input}`)],
     ["parseFeedDate", parseFeedDate],
-  ])("%s: crafted feed input is read in linear time", (_name, parse) => {
-    fc.assert(
+  ])("%s: crafted feed input is read in linear time", async (_name, parse) => {
+    await fc.assert(
       fc.property(craftedFeed, (input) => {
         const started = performance.now();
         try {
@@ -1254,8 +1254,8 @@ describe("parsers stay linear", () => {
     );
   });
 
-  it.each(parsers)("%s: crafted input is read in linear time", (_name, parse) => {
-    fc.assert(
+  it.each(parsers)("%s: crafted input is read in linear time", async (_name, parse) => {
+    await fc.assert(
       fc.property(crafted, (input) => {
         const started = performance.now();
         try {

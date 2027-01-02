@@ -6,6 +6,15 @@ Each release's section becomes its GitHub Release notes, so write entries for so
 
 ## [Unreleased]
 
+### Fixed
+
+- The board waits for a scrolling page to settle before applying a background update, even when Safari delays scroll events.
+- Search keeps focus on iPhone Safari when filtering moves the page from the floating bar to the main search field.
+
+### Security
+
+- Every response now sends `Cross-Origin-Embedder-Policy: require-corp`, so the page loads nothing from another origin that has not agreed to it.
+
 ## [0.9.0] - 2026-12-22
 
 ### Fixed

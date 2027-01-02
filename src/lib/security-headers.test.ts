@@ -49,6 +49,12 @@ describe("securityHeaders", () => {
     expect(securityHeaders({ dev: true, nonce: NONCE })["X-Content-Type-Options"]).toBe("nosniff");
   });
 
+  it("isolates the page from other origins, so WebKit has no missing embedder policy to report", () => {
+    const headers = securityHeaders({ dev: false, nonce: NONCE });
+    expect(headers["Cross-Origin-Opener-Policy"]).toBe("same-origin");
+    expect(headers["Cross-Origin-Embedder-Policy"]).toBe("require-corp");
+  });
+
   it("names only Permissions-Policy features every engine knows", () => {
     const policy = securityHeaders({ dev: false, nonce: NONCE })["Permissions-Policy"];
     // usb is Chromium-only, and Safari logs a warning for an unknown feature.
