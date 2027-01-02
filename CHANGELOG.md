@@ -6,6 +6,10 @@ Each release's section becomes its GitHub Release notes, so write entries for so
 
 ## [Unreleased]
 
+### Security
+
+- Every response now sends `Cross-Origin-Embedder-Policy: require-corp`, so the page loads nothing from another origin that has not agreed to it.
+
 ## [0.9.0] - 2026-12-22
 
 ### Fixed
