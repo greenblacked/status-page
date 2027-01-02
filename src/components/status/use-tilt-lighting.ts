@@ -18,14 +18,7 @@ const storage = () => window.localStorage;
 const NO_READING_MS = 3000;
 
 export type TiltStatus =
-  | "off"
-  | "on"
-  | "denied"
-  | "no-sensor"
-  | "needs-permission"
-  | "no-readings"
-  | "no-readings-dropped"
-  | "paused";
+  "off" | "on" | "denied" | "no-sensor" | "needs-permission" | "no-readings" | "no-readings-dropped" | "paused";
 
 type Problem = "denied" | "no-sensor" | "needs-permission" | "no-readings" | "no-readings-dropped" | null;
 
