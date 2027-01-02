@@ -1572,15 +1572,7 @@ async function collectGrok(sweep: Sweep): Promise<ServiceSnapshot> {
 export const CLOUDFLARE_DATA_CENTER = / - \([A-Z]{3}\)$/;
 
 type StatuspageCardId =
-  | "cloudflare"
-  | "github"
-  | "confluence"
-  | "twitch"
-  | "spotify"
-  | "chatgpt"
-  | "claude"
-  | "epic"
-  | "fortnite";
+  "cloudflare" | "github" | "confluence" | "twitch" | "spotify" | "chatgpt" | "claude" | "epic" | "fortnite";
 
 const EPIC_SUMMARY_URL = "https://status.epicgames.com/api/v2/summary.json";
 
