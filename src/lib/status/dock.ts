@@ -227,9 +227,8 @@ export function clampScroll(scrollY: number, maxScroll: number): number {
  * A key typed into a search field changes the board, and so the page's height, and the browser then moves the page
  * by part of that change (its scroll anchoring holds a card that may be one the search has just removed, which
  * leaves `anchorMoved` nothing to read, and the content that went may lie below the reader's place as well as above
- * it, so the travel is less than the end's). While the reader is `typing`, a move in the direction the page's end
- * moved, by no more than it moved, is that change and not the reader's: a finger on the page at the same moment
- * would have to scroll the same way by less than the change to be mistaken for it.
+ * it, so the travel is less than the end's). On the first frame after input, even if it was delayed, or within
+ * `TYPING_MS`, a move in the direction the page's end moved, by no more than it moved, counts as that change.
  */
 export function readerMoved({
   from,
@@ -238,7 +237,8 @@ export function readerMoved({
   lastLimit,
   anchorMoved = 0,
   quiet = false,
-  typing = false,
+  firstInputFrame = false,
+  sinceInputMs = Number.POSITIVE_INFINITY,
 }: {
   /** The position the last frame left the page at (clamped, as the memo keeps it). */
   from: number;
@@ -251,8 +251,10 @@ export function readerMoved({
   anchorMoved?: number;
   /** A scroll the page made itself is under way. */
   quiet?: boolean;
-  /** A key was typed into a search field a moment ago (`TYPING_MS`). */
-  typing?: boolean;
+  /** This frame is the first to handle a new search input. */
+  firstInputFrame?: boolean;
+  /** Time since the last input from a search field. */
+  sinceInputMs?: number;
 }): boolean {
   const at = clampScroll(scrollY, limit);
   const travel = at - from;
@@ -261,6 +263,7 @@ export function readerMoved({
   if (Math.abs(anchorMoved) >= 1 && Math.abs(travel - anchorMoved) < 1.5) return false;
   const shift = limit - lastLimit;
   if (Math.abs(shift) >= 1 && Math.abs(travel - shift) < 1.5) return false;
+  const typing = firstInputFrame || sinceInputMs < TYPING_MS;
   return !(typing && Math.abs(shift) >= 1 && travel * shift > 0 && Math.abs(travel) <= Math.abs(shift));
 }
 

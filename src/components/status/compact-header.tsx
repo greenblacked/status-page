@@ -23,7 +23,6 @@ import {
   readerMoved,
   revealFrame,
   revealWithBar,
-  TYPING_MS,
 } from "@/lib/status/dock";
 import { keyboardFocus } from "@/lib/status/layout";
 import type { LiveState } from "@/lib/status/schedule";
@@ -109,7 +108,7 @@ export const FROM_SM = "(min-width: 40rem)";
  *     (`heroFieldClear`; until then the bar's field stays up and in use, not under it). The reader's
  *     own scroll up past `revealFrom` lets the bar's field go (a blur) as it always did.
  *     A key typed into a search field is such a layout change: the results shorten the page and the browser moves it by
- *     part of that (`typing`, for `TYPING_MS` after the key), which is no scroll by the reader either, even when
+ *     part of that (on the first frame that handles the input, or shortly after it), which is no scroll by the reader even when
  *     the card its scroll anchoring held was one the search removed.
  *   - The same hand-over when the screen crosses 64rem (an iPad turned) with a field in use. The field that was in use
  *     is hidden (the bar's copy from 64rem up) or out of reach (the hero's, scrolled away, below it), so the reveal
@@ -198,7 +197,8 @@ export function useSearchDock({
     let lastLimit = 0;
     let travelFrom: number | null = null;
     let anchorShift = 0;
-    // When a key was last typed into a search field: the board it changes moves the page (see `readerMoved`).
+    // The board can move after a search input while its first frame is delayed (see `readerMoved`).
+    let pendingSearchInput = false;
     let typedAt = Number.NEGATIVE_INFINITY;
     let memo: RevealMemo = REVEAL_REST;
     // A phone's bar going away on a scroll down and coming back on a scroll up (`awayFrame`), with its own baseline,
@@ -385,6 +385,8 @@ export function useSearchDock({
     };
     const frame = () => {
       raf = 0;
+      const firstInputFrame = pendingSearchInput;
+      pendingSearchInput = false;
       const y = window.scrollY;
       // Where the page was and how far the anchor had moved before anything below (or a rebase since the last
       // frame) took the baseline to the new position: what tells the reader's scroll from the layout's.
@@ -400,6 +402,7 @@ export function useSearchDock({
       grew = false;
       const next = dockFrame(y, held, reduce.matches, prev);
       if (wide.matches) {
+        typedAt = Number.NEGATIVE_INFINITY;
         if (next.p !== lastP) {
           lastP = next.p;
           writeProgress(next.p);
@@ -455,7 +458,8 @@ export function useSearchDock({
           lastLimit,
           anchorMoved: shift,
           quiet: quietScrolling(),
-          typing: performance.now() - typedAt < TYPING_MS,
+          firstInputFrame,
+          sinceInputMs: performance.now() - typedAt,
         });
       lastLimit = maxScroll;
       travelFrom = null;
@@ -560,13 +564,11 @@ export function useSearchDock({
     // A field losing focus ends the hold on the rule: the page may have moved while it had it (the keyboard).
     const onFocusOut = (event: FocusEvent) => {
       const { target, relatedTarget } = event;
-      if (
-        wide.matches !== laidOutWide &&
-        relatedTarget === null &&
-        target instanceof HTMLInputElement &&
-        target.hasAttribute("data-search-input")
-      )
-        dropped = target;
+      if (target instanceof HTMLInputElement && target.hasAttribute("data-search-input")) {
+        pendingSearchInput = false;
+        typedAt = Number.NEGATIVE_INFINITY;
+        if (wide.matches !== laidOutWide && relatedTarget === null) dropped = target;
+      }
       rebase(window.scrollY);
       schedule();
     };
@@ -576,7 +578,11 @@ export function useSearchDock({
     };
     const onInput = (event: Event) => {
       const { target } = event;
-      if (target instanceof HTMLInputElement && target.hasAttribute("data-search-input")) typedAt = performance.now();
+      if (target instanceof HTMLInputElement && target.hasAttribute("data-search-input")) {
+        pendingSearchInput = true;
+        typedAt = performance.now();
+        schedule();
+      }
     };
     measure();
     lastLimit = maxScroll;

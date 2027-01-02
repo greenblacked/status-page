@@ -25,6 +25,7 @@ import {
   readerMoved,
   revealFrame,
   revealWithBar,
+  TYPING_MS,
   WIDE_BAR_AT,
   WIDE_RANGE,
 } from "./dock";
@@ -907,20 +908,26 @@ describe("readerMoved", () => {
     // the page up by that much; the card it held was one the search removed, so the anchor has nothing to read.
     const typed = { from: 591, scrollY: 327, limit: 3147, lastLimit: 4035, anchorMoved: 0 };
     expect(readerMoved(typed)).toBe(true);
-    expect(readerMoved({ ...typed, typing: true })).toBe(false);
+    expect(readerMoved({ ...typed, sinceInputMs: TYPING_MS - 1 })).toBe(false);
     // Held to the new end from a position near the old one.
-    expect(readerMoved({ from: 4000, scrollY: 3147, limit: 3147, lastLimit: 4035, typing: true })).toBe(false);
+    expect(readerMoved({ from: 4000, scrollY: 3147, limit: 3147, lastLimit: 4035, sinceInputMs: 20 })).toBe(false);
     // A page that got longer takes the same.
-    expect(readerMoved({ from: 300, scrollY: 400, limit: 1000, lastLimit: 700, typing: true })).toBe(false);
+    expect(readerMoved({ from: 300, scrollY: 400, limit: 1000, lastLimit: 700, sinceInputMs: 20 })).toBe(false);
+  });
+
+  it("recognizes input-driven movement on a delayed first frame and expires it on the next frame", () => {
+    const delayed = { from: 591, scrollY: 204, limit: 3147, lastLimit: 4035, sinceInputMs: TYPING_MS + 150 };
+    expect(readerMoved({ ...delayed, firstInputFrame: true })).toBe(false);
+    expect(readerMoved({ ...delayed, firstInputFrame: false })).toBe(true);
   });
 
   it("does not let a typed key hide a scroll that the page's change cannot account for", () => {
-    const typed = { from: 591, limit: 3147, lastLimit: 4035, typing: true };
+    const typed = { from: 591, limit: 3147, lastLimit: 4035, firstInputFrame: true, sinceInputMs: TYPING_MS + 150 };
     // Against the way the end moved, or by more than it moved.
     expect(readerMoved({ ...typed, scrollY: 700 })).toBe(true);
     expect(readerMoved({ ...typed, from: 3500, scrollY: 100 })).toBe(true);
     // The page's end did not move at all: nothing changed the page, so the scroll is the reader's.
-    expect(readerMoved({ from: 591, scrollY: 327, limit: 3147, lastLimit: 3147, typing: true })).toBe(true);
+    expect(readerMoved({ ...typed, scrollY: 327, lastLimit: 3147 })).toBe(true);
   });
 
   it("holds the position to the page, so an overshoot is no travel", () => {
